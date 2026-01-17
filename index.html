@@ -1,0 +1,223 @@
+
+<!DOCTYPE html>
+<html lang="hi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>HURSAL LUDO PRO - ADMIN FIXED</title>
+    <script src="https://unpkg.com/peerjs@1.5.2/dist/peerjs.min.js"></script>
+    <style>
+        :root {
+            --red: #ff3838; --green: #2ecc71; --blue: #1e90ff; --yellow: #f1c40f;
+            --bg: #0b0f1a; --panel: rgba(25, 33, 50, 0.9); --gold: #ffd700;
+        }
+        * { box-sizing: border-box; touch-action: manipulation; }
+        body { 
+            background: var(--bg); display: flex; flex-direction: column; align-items: center; 
+            font-family: sans-serif; margin: 0; padding: 5px; color: white; height: 100vh; overflow: hidden;
+        }
+
+        /* HEADER */
+        .top-header { display: flex; align-items: center; gap: 8px; width: 95%; margin-bottom: 5px; }
+        .status-bar { flex: 1; font-size: 14px; font-weight: bold; background: var(--panel); padding: 10px; border-radius: 20px; border: 1px solid rgba(255,255,255,0.1); color: var(--gold); text-align: center; box-shadow: 0 0 10px rgba(255, 215, 0, 0.2); }
+        #chat-icon { background: var(--gold); width: 40px; height: 40px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 18px; border: none; cursor: pointer; flex-shrink: 0; }
+
+        /* ADMIN CONTROLS */
+        #admin-panel { display: none; background: rgba(255,255,255,0.05); padding: 5px; border-radius: 8px; margin-bottom: 5px; gap: 5px; font-size: 10px; border: 1px dashed var(--gold); align-items: center; }
+        
+        .multiplayer-controls { margin-bottom: 5px; display: flex; gap: 4px; justify-content: center; }
+        input, select, button { padding: 6px; border-radius: 5px; border: none; background: #2d3748; color: white; font-size: 12px; }
+
+        /* GAME AREA */
+        .game-container { display: flex; flex-direction: column; align-items: center; width: 100%; max-width: 400px; gap: 5px; }
+        .side-panels { display: flex; justify-content: space-between; width: 100%; }
+        
+        .p-ui { background: var(--panel); padding: 8px; border-radius: 12px; border: 2px solid #2d3748; width: 48%; text-align: center; position: relative; transition: 0.3s; }
+        #ui-Red.active { background: rgba(255, 56, 56, 0.2); border-color: var(--red); box-shadow: 0 0 15px var(--red); }
+        #ui-Green.active { background: rgba(46, 204, 113, 0.2); border-color: var(--green); box-shadow: 0 0 15px var(--green); }
+        #ui-Blue.active { background: rgba(30, 144, 255, 0.2); border-color: var(--blue); box-shadow: 0 0 15px var(--blue); }
+        #ui-Yellow.active { background: rgba(241, 196, 15, 0.2); border-color: var(--yellow); box-shadow: 0 0 15px var(--yellow); }
+
+        .dice { font-size: 45px; cursor: pointer; text-shadow: 0 2px 10px rgba(0,0,0,0.5); }
+        .player-tag { position: absolute; top: 0; left: 0; right: 0; background: rgba(0,0,0,0.8); font-size: 9px; display: none; border-radius: 10px 10px 0 0; padding: 1px; }
+        .lock-icon { display: none; position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); font-size: 30px; z-index: 5; }
+        .p-ui.locked { opacity: 0.3; filter: grayscale(1); pointer-events: none; }
+        .p-ui.locked .lock-icon { display: block; }
+        .p-ui:not(.active) { pointer-events: none; opacity: 0.6; }
+
+        .board-box { border: 4px solid #2d3748; background: #1a202c; border-radius: 10px; width: 92vw; height: 92vw; max-width: 380px; max-height: 380px; box-shadow: 0 10px 30px rgba(0,0,0,0.5); }
+        canvas { display: block; width: 100%; height: 100%; }
+
+        /* CHAT */
+        #chat-box { position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%); width: 85%; height: 50%; background: #161b22; border: 2px solid var(--gold); border-radius: 15px; display: none; flex-direction: column; z-index: 101; }
+        #chat-messages { flex: 1; overflow-y: auto; padding: 10px; display: flex; flex-direction: column; gap: 8px; background: #0d1117; }
+        .msg { padding: 8px 12px; border-radius: 15px; max-width: 85%; font-size: 13px; }
+        .msg.me { background: var(--blue); align-self: flex-end; }
+        .msg.dost { background: #30363d; align-self: flex-start; }
+        .chat-input-area { display: flex; padding: 10px; gap: 5px; }
+    </style>
+</head>
+<body onclick="startAudio()">
+
+<div class="top-header">
+    <div class="status-bar" id="status">CONNECTING...</div>
+    <button id="chat-icon" onclick="toggleChat()">💬</button>
+</div>
+
+<div id="admin-panel">
+    <span style="color:var(--gold)">ADMIN SKIP:</span>
+    <label><input type="checkbox" id="lock-Red" onchange="updateUI()"> 🔴</label>
+    <label><input type="checkbox" id="lock-Green" onchange="updateUI()"> 🟢</label>
+    <label><input type="checkbox" id="lock-Blue" onchange="updateUI()"> 🔵</label>
+    <label><input type="checkbox" id="lock-Yellow" onchange="updateUI()"> 🟡</label>
+</div>
+
+<div class="multiplayer-controls">
+    <select id="myRole" onchange="roleChanged()">
+        <option value="Red">I am RED</option><option value="Green">I am GREEN</option>
+        <option value="Yellow">I am YELLOW</option><option value="Blue">I am BLUE</option>
+    </select>
+    <button onclick="connectToFriend()" style="background:#1e90ff; padding: 6px 20px;">JOIN GAME</button>
+</div>
+
+<div class="game-container">
+    <div class="side-panels">
+        <div id="ui-Red" class="p-ui active"><div id="tag-Red" class="player-tag"></div><div class="lock-icon">🔒</div><div id="dice-Red" class="dice" onclick="handleRoll('Red')">⚀</div></div>
+        <div id="ui-Green" class="p-ui"><div id="tag-Green" class="player-tag"></div><div class="lock-icon">🔒</div><div id="dice-Green" class="dice" onclick="handleRoll('Green')">⚀</div></div>
+    </div>
+    <div class="board-box"><canvas id="ludoCanvas" width="600" height="600"></canvas></div>
+    <div class="side-panels">
+        <div id="ui-Blue" class="p-ui"><div id="tag-Blue" class="player-tag"></div><div class="lock-icon">🔒</div><div id="dice-Blue" class="dice" onclick="handleRoll('Blue')">⚀</div></div>
+        <div id="ui-Yellow" class="p-ui"><div id="tag-Yellow" class="player-tag"></div><div class="lock-icon">🔒</div><div id="dice-Yellow" class="dice" onclick="handleRoll('Yellow')">⚀</div></div>
+    </div>
+</div>
+
+<div id="chat-box">
+    <div style="padding:10px; background:var(--gold); color:black; font-weight:bold; display:flex; justify-content:space-between; border-radius:12px 12px 0 0;">
+        <span>CHAT</span> <span onclick="toggleChat()" style="cursor:pointer">✕</span>
+    </div>
+    <div id="chat-messages"></div>
+    <div class="chat-input-area">
+        <input type="text" id="chatInput" placeholder="Type..." onkeypress="if(event.key==='Enter') sendMsg()">
+        <button onclick="sendMsg()" style="background:var(--gold); color:black; padding:0 10px;">SEND</button>
+    </div>
+</div>
+
+<script>
+let audioCtx;
+function startAudio() { if(!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)(); if(audioCtx.state==='suspended') audioCtx.resume(); }
+function playTone(f, d) { if(!audioCtx) return; const o=audioCtx.createOscillator(), g=audioCtx.createGain(); o.connect(g); g.connect(audioCtx.destination); o.frequency.value=f; g.gain.setValueAtTime(0.1,audioCtx.currentTime); g.gain.exponentialRampToValueAtTime(0.01,audioCtx.currentTime+d); o.start(); o.stop(audioCtx.currentTime+d); }
+
+// FIXED ID SYSTEM
+const FIXED_ID = 'HURSAL-LUDO-PRO-2026';
+let peer, conn, myRole='Red', friendRole='';
+peer = new Peer(FIXED_ID);
+
+peer.on('open', id => document.getElementById('status').innerText = "ONLINE: HURSAL-PRO");
+peer.on('error', (err) => {
+    if(err.type === 'unavailable-id') {
+        peer = new Peer(); 
+        setTimeout(() => { document.getElementById('status').innerText = "READY TO JOIN"; }, 500);
+    }
+});
+
+peer.on('connection', c => { conn=c; setupConn(); });
+function connectToFriend() { if(!conn) { conn=peer.connect(FIXED_ID); setupConn(); } }
+
+function setupConn() { conn.on('open', () => { conn.send({type:'ROLE_SYNC', role:myRole}); conn.on('data', data => { if(data.type==='ROLL'){dVal=data.val;remoteRollEffect();} else if(data.type==='MOVE'){moveToken(data.mx,data.my,true);} else if(data.type==='ROLE_SYNC'){friendRole=data.role;updateUI();} else if(data.type==='CHAT'){addMsg(data.msg,'dost');} }); }); }
+
+function roleChanged() { 
+    myRole = document.getElementById('myRole').value; 
+    document.getElementById('admin-panel').style.display = (myRole === 'Red') ? 'flex' : 'none';
+    if(conn) conn.send({type:'ROLE_SYNC', role:myRole}); 
+    updateUI(); 
+}
+
+function toggleChat() { const cb=document.getElementById('chat-box'); cb.style.display=cb.style.display==='flex'?'none':'flex'; document.getElementById('chat-icon').style.background='var(--gold)'; }
+function sendMsg() { const inp=document.getElementById('chatInput'); if(!inp.value) return; if(conn && conn.open){ conn.send({type:'CHAT', msg:inp.value}); addMsg(inp.value,'me'); inp.value=''; } }
+function addMsg(txt, sender) { const box=document.getElementById('chat-messages'); const div=document.createElement('div'); div.className=`msg ${sender}`; div.innerText=txt; box.appendChild(div); box.scrollTop=box.scrollHeight; if(sender==='dost' && document.getElementById('chat-box').style.display==='none'){ document.getElementById('chat-icon').style.background='#ff3838'; playTone(440,0.2); } }
+
+const canvas=document.getElementById('ludoCanvas'), ctx=canvas.getContext('2d'), S=40;
+const THEME={Red:'#ff3838',Green:'#2ecc71',Blue:'#1e90ff',Yellow:'#f1c40f',Dark:'#1a202c',Line:'#2d3748',Gold:'#ffd700'};
+const icons=['⚀','⚁','⚂','⚃','⚄','⚅'];
+let dVal=1, turn='Red', rolled=false, isMoving=false;
+const safeSpots=[[1,6],[2,8],[8,1],[6,2],[13,8],[12,6],[6,13],[8,12]];
+
+let tokens={
+    Red:{s:0,c:THEME.Red,hasKilled:false,p:[{pos:-1,hx:1.5,hy:1.5},{pos:-1,hx:4.5,hy:1.5},{pos:-1,hx:1.5,hy:4.5},{pos:-1,hx:4.5,hy:4.5}]},
+    Green:{s:13,c:THEME.Green,hasKilled:false,p:[{pos:-1,hx:10.5,hy:1.5},{pos:-1,hx:13.5,hy:1.5},{pos:-1,hx:10.5,hy:4.5},{pos:-1,hx:13.5,hy:4.5}]},
+    Yellow:{s:26,c:THEME.Yellow,hasKilled:false,p:[{pos:-1,hx:10.5,hy:10.5},{pos:-1,hx:13.5,hy:10.5},{pos:-1,hx:10.5,hy:13.5},{pos:-1,hx:13.5,hy:13.5}]},
+    Blue:{s:39,c:THEME.Blue,hasKilled:false,p:[{pos:-1,hx:1.5,hy:10.5},{pos:-1,hx:4.5,hy:10.5},{pos:-1,hx:1.5,hy:13.5},{pos:-1,hx:4.5,hy:13.5}]}
+};
+const mainPath=[[1,6],[2,6],[3,6],[4,6],[5,6],[6,5],[6,4],[6,3],[6,2],[6,1],[6,0],[7,0],[8,0],[8,1],[8,2],[8,3],[8,4],[8,5],[9,6],[10,6],[11,6],[12,6],[13,6],[14,6],[14,7],[14,8],[13,8],[12,8],[11,8],[10,8],[9,8],[8,9],[8,10],[8,11],[8,12],[8,13],[8,14],[7,14],[6,14],[6,13],[6,12],[6,11],[6,10],[6,9],[5,8],[4,8],[3,8],[2,8],[1,8],[0,8],[0,7],[0,6]];
+const homePaths={Red:[[1,7],[2,7],[3,7],[4,7],[5,7]],Green:[[7,1],[7,2],[7,3],[7,4],[7,5]],Yellow:[[13,7],[12,7],[11,7],[10,7],[9,7]],Blue:[[7,13],[7,12],[7,11],[7,10],[7,9]]};
+
+function drawBoard(){
+    ctx.fillStyle=THEME.Dark; ctx.fillRect(0,0,600,600);
+    const box=(x,y,c)=>{ctx.fillStyle=c;ctx.fillRect(x*S,y*S,6*S,6*S);ctx.fillStyle="rgba(255,255,255,0.2)";[[1.5,1.5],[4.5,1.5],[1.5,4.5],[4.5,4.5]].forEach(p=>{ctx.beginPath();ctx.arc((x+p[0])*S,(y+p[1])*S,22,0,7);ctx.fill();});};
+    box(0,0,THEME.Red); box(9,0,THEME.Green); box(0,9,THEME.Blue); box(9,9,THEME.Yellow);
+    
+    // SAFE SPOTS - DRAWING BLACK STAR
+    safeSpots.forEach(s => { 
+        ctx.fillStyle = THEME.Gold; ctx.fillRect(s[0]*S, s[1]*S, S, S); 
+        ctx.fillStyle = "black"; ctx.font = "bold 30px Arial"; ctx.textAlign = "center";
+        ctx.fillText("★", s[0]*S + S/2, s[1]*S + S/1.2); 
+    });
+
+    for(let c in homePaths){ctx.fillStyle=THEME[c];homePaths[c].forEach(p=>ctx.fillRect(p[0]*S,p[1]*S,S,S));}
+    ctx.strokeStyle=THEME.Line; for(let i=0;i<15;i++)for(let j=0;j<15;j++)if(!((i<6&&j<6)||(i>8&&j<6)||(i<6&&j>8)||(i>8&&j>8)))ctx.strokeRect(i*S,j*S,S,S);
+}
+
+function handleRoll(clickedRole){
+    if(rolled||isMoving||turn !== myRole || turn !== clickedRole) return;
+    playTone(600, 0.1);
+    dVal=Math.floor(Math.random()*6)+1;
+    if(conn && conn.open) conn.send({type:'ROLL',val:dVal});
+    finishRoll();
+}
+function remoteRollEffect(){ playTone(600, 0.1); finishRoll(); }
+function finishRoll(){ rolled=true; updateUI(); let can=tokens[turn].p.some(tk=>(tk.pos===-1&&dVal===6)||(tk.pos>=0&&tk.pos+dVal<=56)); if(!can||document.getElementById('lock-'+turn).checked)setTimeout(nextTurn,1000); }
+function nextTurn(){const order=['Red','Green','Yellow','Blue'];turn=order[(order.indexOf(turn)+1)%4];rolled=false;isMoving=false;updateUI();if(document.getElementById('lock-'+turn).checked)setTimeout(nextTurn,500);}
+
+function updateUI(){
+    document.querySelectorAll('.p-ui').forEach(u=>{
+        u.classList.remove('active'); const c=u.id.split('-')[1];
+        if(document.getElementById('lock-'+c).checked)u.classList.add('locked'); else u.classList.remove('locked');
+        const tag=document.getElementById('tag-'+c);
+        if(c===friendRole){tag.style.display='block';tag.innerText="👤 DOST";}
+        else if(c===myRole){tag.style.display='block';tag.innerText="⭐ ME";}
+    });
+    document.getElementById('ui-'+turn).classList.add('active');
+    document.getElementById('dice-'+turn).innerText=icons[dVal-1];
+    draw();
+}
+
+function draw(){
+    ctx.clearRect(0,0,600,600); drawBoard();
+    for(let c in tokens)tokens[c].p.forEach(tk=>{
+        let x,y; if(tk.pos===-1){x=tk.hx*S;y=tk.hy*S;} else if(tk.pos<51){let idx=(tokens[c].s+tk.pos)%52;x=mainPath[idx][0]*S+20;y=mainPath[idx][1]*S+20;} else if(tk.pos<56){let idx=tk.pos-51;x=homePaths[c][idx][0]*S+20;y=homePaths[c][idx][1]*S+20;} else {x=300;y=300;}
+        ctx.fillStyle=tokens[c].c; ctx.beginPath(); ctx.arc(x,y,16,0,7); ctx.fill(); ctx.stroke();
+    });
+}
+
+async function moveToken(mx,my,fromRemote=false){
+    if(!rolled||isMoving||(!fromRemote&&turn!==myRole))return;
+    if(!fromRemote&&conn)conn.send({type:'MOVE',mx,my});
+    for(let tk of tokens[turn].p){
+        let tx,ty; if(tk.pos===-1){tx=tk.hx*S;ty=tk.hy*S;} else if(tk.pos<51){let idx=(tokens[turn].s+tk.pos)%52;tx=mainPath[idx][0]*S+20;ty=mainPath[idx][1]*S+20;} else if(tk.pos<56){let idx=tk.pos-51;tx=homePaths[turn][idx][0]*S+20;ty=homePaths[turn][idx][1]*S+20;} else {tx=300;ty=300;}
+        if(Math.hypot(mx-tx,my-ty)<30){
+            if(tk.pos===-1&&dVal===6){tk.pos=0;rolled=false;draw();updateUI();}
+            else if(tk.pos>=0&&tk.pos+dVal<=56){
+                isMoving=true;rolled=false;tk.pos+=dVal;
+                setTimeout(()=>{if(dVal===6)isMoving=false;else nextTurn();},400);
+            }
+            break;
+        }
+    }
+}
+canvas.addEventListener('click',e=>{const r=canvas.getBoundingClientRect();moveToken((e.clientX-r.left)*(600/r.width),(e.clientY-r.top)*(600/r.height));});
+draw();
+roleChanged();
+</script>
+</body>
+</html>
